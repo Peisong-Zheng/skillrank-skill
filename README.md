@@ -16,6 +16,8 @@ Find an agent skill for a task, check its requirements and compare the evidence.
 
 > Which paper-reading repositories gained the most stars in the last 7 days? Include the dates and coverage.
 
+> Show the last 30 days of stars for anthropics/skills. Which dates are covered, and are there gaps?
+
 ## Run the client directly
 
 Use Python 3.9 or newer. The client uses only the standard library. From the repository root, try these examples.
@@ -28,6 +30,8 @@ python scripts/search.py --category design --no-api-key
 python scripts/search.py --compare pptx nature-paper2ppt codex-ppt
 python scripts/search.py --repos --category reading --sort growth-7d
 python scripts/search.py --repos --sort stars --limit 10
+python scripts/search.py --history anthropics/skills
+python scripts/search.py --history anthropics/skills --window 30d --points
 python scripts/search.py --help
 ```
 
@@ -48,24 +52,35 @@ When filtering by key requirement, `apiKeyCountsBeforeFilter` shows how many can
 
 ### Read the results
 
-The client prints JSON. Look at `scope`, `updatedAt`, `sources`, `status` and `items` first. For growth, `tracked` counts matching repositories, `compared` counts those observed at both endpoints and `gainers` counts positive net changes before the result limit. Cite `baselineAt` and `updatedAt` to make the actual interval clear.
+The client prints JSON. Look at `scope`, `updatedAt`, `sources` and `status` first. Search and comparison results appear in `items`. For growth rankings, `tracked` counts matching repositories, `compared` counts those observed at both endpoints and `gainers` counts positive net changes before the result limit. Cite `baselineAt` and `updatedAt` to make the actual interval clear.
 
 | Status | Meaning |
 | --- | --- |
 | `ok` / `partial` | Results available / some compared IDs are missing |
 | `no_matches` | No indexed entry meets the query |
 | `missing_baseline` | No qualifying earlier snapshot for the requested window |
+| `missing_observation` | The site has a baseline but this repository lacks a count at one or both endpoints |
 | `no_comparable_data` | A baseline exists but the matching repositories lack comparable observations |
 | `no_positive_growth` | Comparable results exist and none gained stars |
 
 A connection, validation or usage error exits with a nonzero code. An empty result with a valid status exits successfully.
 
+### Read one repository's history
+
+Pass a public repository name from the index to `--history OWNER/REPO`. The default window is `7d`. Select `--window 30d` or `--window 90d` for a longer interval. This mode accepts only `--window`, `--points` and `--fixture`.
+
+- `netStars` is the signed change between `baselineAt` and `updatedAt`. The site allows a baseline up to eight hours before the target time. Missing either count leaves the full-window change null.
+- `observedDelta` uses the first and last available counts in the selected interval. Cite `observedFrom` and `observedTo` if reporting this number. With only two days available in a seven-day query, this describes just those two days. A single count cannot establish a change.
+- `sampleCount` counts available readings. `missingCount` counts site snapshots where this repository has a null value. `longGapCount` counts intervals longer than eight hours between site snapshots. `maxGapHours` reports the longest interval. A long gap alone cannot identify its cause.
+- Add `--points` for timestamped counts from the baseline (or the requested start if there is no baseline) through the latest snapshot. Missing observations remain null. The client never fills in missing runs.
+
 ### Data and privacy
 
-The client fetches fixed HTTPS snapshots from `skillrank-bh0.pages.dev`. It sends no search terms or API keys, follows no redirects and limits each response to 5 MiB. Search is local. The client never downloads or runs the skills it finds. Review each source before use. Indexed claims may change after verification.
+The client fetches HTTPS snapshots from `skillrank-bh0.pages.dev`. Keyword searches and filters run locally. A history lookup sends the lowercased repository name in the URL path. The client uses no API keys, follows no redirects and limits each response to 5 MiB. It never downloads or runs the skills it finds. Review each source before use. Indexed claims may change after verification.
 
 - [Individual skills](https://skillrank-bh0.pages.dev/api/v1/skills.json) cover a curated subset with task-level evidence.
 - [Repository ranking](https://skillrank-bh0.pages.dev/data/ranking.json) and [growth](https://skillrank-bh0.pages.dev/data/growth.json) cover the broader tracked collection. Growth queries check timestamps and totals across both snapshots.
+- [Example repository history](https://skillrank-bh0.pages.dev/api/v1/history/anthropics/skills.json) shows the v1 timeline. The client checks the requested repository, timestamps and endpoint arithmetic before reporting a net change.
 
 ### Offline testing
 
@@ -75,7 +90,7 @@ From the repository root, run the synthetic test suite. It requires no network o
 python -B -m unittest discover -s tests -v
 ```
 
-Add `--fixture PATH` to a search to read a saved skills JSON file, a repository ranking JSON file in repository mode, or a local site directory containing the endpoint paths above. A standalone ranking file supplies its own growth values. A site directory also checks the separate growth feed. Fixture output is labeled as local data.
+Use `--fixture PATH` to read the matching skills, ranking or history JSON file directly, or specify a local site directory. For example, `--history anthropics/skills --fixture public` reads `public/api/v1/history/anthropics/skills.json`. A standalone ranking file supplies its own growth values. A site directory also checks the separate growth feed for rankings. Fixture output is labeled as local data.
 
 ## 中文快速上手
 
@@ -85,9 +100,12 @@ Add `--fixture PATH` to a search to read a saved skills JSON file, a repository 
 python skills/skillrank/scripts/search.py "幻灯片"
 python skills/skillrank/scripts/search.py --category design --no-api-key
 python skills/skillrank/scripts/search.py --category reading --growth 7d
+python skills/skillrank/scripts/search.py --history anthropics/skills --window 30d --points
 ```
 
 查具体技能时，请核对来源、适用代理、外部依赖和核验日期。若 `needsReview` 为真，上游文件已变更或移除，证据仅适用于引用的历史版本。用搜索返回的两个技能 ID 替换 `--compare ID1 ID2` 中的占位符即可比较。增长榜按仓库净增星数排序。缺少历史基线时会返回 `missing_baseline`，此时无法判断哪个仓库增长最快。
+
+单仓库历史查询会把仓库名放入请求网址，默认查询 7 天，也可选择 30 或 90 天。完整区间的净增看 `netStars`。若它为空，`observedDelta` 只能描述实际有记录的起止时间内的变化。加 `--points` 可查看原始记录。星数为空表示该仓库当次缺测，超过 8 小时的采样间隔另计入 `longGapCount`。
 
 ## License
 

@@ -8,7 +8,7 @@ import re
 import sys
 import unicodedata
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,6 +17,8 @@ HOST = "skillrank-bh0.pages.dev"
 SKILLS = "/api/v1/skills.json"
 RANKING = "/data/ranking.json"
 GROWTH = "/data/growth.json"
+HISTORY = "/api/v1/history/"
+GAP_LIMIT = timedelta(hours=8)
 MAX_BYTES = 5 * 1024 * 1024
 WINDOWS = ("7d", "30d", "90d")
 REQUIREMENTS = ("none", "optional", "required", "unknown")
@@ -54,8 +56,16 @@ def require(condition, message="Invalid SkillRank snapshot"):
         raise DataError(message)
 
 
+def valid_repo(value):
+    return (isinstance(value, str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", value)
+            and value.split("/")[1] not in (".", ".."))
+
+
 def read_json(path, fixture):
-    require(path in (SKILLS, RANKING, GROWTH), "Unknown endpoint")
+    if path not in (SKILLS, RANKING, GROWTH):
+        require(path.startswith(HISTORY) and path.endswith(".json") and path == path.lower()
+                and valid_repo(path[len(HISTORY):-5]), "Unknown endpoint")
     if fixture is not None:
         require(not str(fixture).startswith(("//", "\\\\")), "Use a local fixture")
         filename = fixture / path.lstrip("/") if fixture.is_dir() else fixture
@@ -79,8 +89,13 @@ def read_json(path, fixture):
 
 
 def timestamp(value):
-    require(isinstance(value, str) and value.endswith("Z"), "Expected UTC timestamp")
-    return datetime.fromisoformat(value[:-1] + "+00:00")
+    require(isinstance(value, str) and re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z", value),
+        "Expected UTC timestamp")
+    try:
+        return datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        raise DataError("Invalid UTC timestamp") from None
 
 
 def safe_link(value):
@@ -105,6 +120,8 @@ def project(row, repos, baselines):
             all(isinstance(x, str) for x in result["categories"]))
     require(isinstance(result["name"], str))
     result["url"] = f"https://github.com/{repo}"
+    if valid_repo(repo):
+        result["historyUrl"] = f"https://{HOST}{HISTORY}{repo.lower()}.json"
     result["starGrowth"] = {}
     for window in WINDOWS:
         value = row.get("starGrowth", {}).get(window) if baselines.get(window) else None
@@ -161,10 +178,90 @@ def check_growth(feed, data, window, category, rows):
             "Inconsistent growth data. Retry.")
 
 
+def check_version(data):
+    require(type(data.get("version")) is int and data["version"] == 1, "Expected SkillRank API v1")
+
+
+def history(args):
+    """Compare published endpoints separately from the available observation span."""
+    path = HISTORY + args.history + ".json"
+    data = read_json(path, args.fixture)
+    check_version(data)
+    repo = data.get("repo")
+    require(valid_repo(repo) and repo.lower() == args.history, "Unexpected repository")
+    rid = data.get("repoId")
+    require(rid is None or type(rid) is int and rid > 0)
+    require(data.get("scheduledIntervalHours") == 6)
+    first = timestamp(data.get("firstSeenAt"))
+    end = timestamp(data.get("updatedAt"))
+    target = end - timedelta(days=int(args.window[:-1]))
+    periods = data.get("windows")
+    require(isinstance(periods, dict) and isinstance(periods.get(args.window), dict))
+    period = periods[args.window]
+    status = period.get("status")
+    require(status in ("ok", "missing_baseline", "missing_observation")
+            and "baselineAt" in period and "netStars" in period)
+    net = period["netStars"]
+    if status == "missing_baseline":
+        require(period["baselineAt"] is None and net is None, "Unexpected partial-window gain")
+        start = target
+    else:
+        start = timestamp(period["baselineAt"])
+        require(target - GAP_LIMIT <= start <= target, "Invalid window baseline")
+
+    raw = data.get("points")
+    require(isinstance(raw, list) and raw, "Missing history points")
+    points, times = [], []
+    previous = None
+    for row in raw:
+        require(isinstance(row, dict) and "stars" in row)
+        at = timestamp(row.get("at"))
+        require(first <= at <= end and (previous is None or previous < at),
+                "History timestamps must be ordered and unique")
+        previous = at
+        count = row["stars"]
+        require(count is None or type(count) is int and count >= 0, "Invalid star count")
+        if at >= start:
+            times.append(at)
+            points.append({"at": row["at"], "stars": count})
+    require(times and times[-1] == end, "History is missing the latest snapshot")
+    opening = points[0]["stars"] if times[0] == start else None
+    closing_count = points[-1]["stars"]
+    if status == "ok":
+        require(type(net) is int and opening is not None and closing_count is not None
+                and net == closing_count - opening, "Growth does not match window endpoints")
+    elif status == "missing_observation":
+        require(net is None and (opening is None or closing_count is None),
+                "Inconsistent missing observation")
+
+    # A null sample is a real site snapshot. Only missing site snapshots stretch gaps.
+    samples = [p for p in points if p["stars"] is not None]
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    result = {
+        "scope": "history", "repo": repo, "repoId": rid, "window": args.window,
+        "status": status, "firstSeenAt": data["firstSeenAt"], "updatedAt": data["updatedAt"],
+        "baselineAt": period["baselineAt"], "netStars": net,
+        "observedFrom": samples[0]["at"] if samples else None,
+        "observedTo": samples[-1]["at"] if samples else None,
+        "observedDelta": samples[-1]["stars"] - samples[0]["stars"] if len(samples) > 1 else None,
+        "sampleCount": len(samples), "missingCount": len(points) - len(samples),
+        "scheduledIntervalHours": data["scheduledIntervalHours"],
+        "longGapCount": sum(gap > GAP_LIMIT for gap in gaps),
+        "maxGapHours": round(max(gaps).total_seconds() / 3600, 4) if gaps else None,
+        "sources": [("fixture:" if args.fixture else "https://" + HOST) + path],
+    }
+    if args.points:
+        result["points"] = points
+    return result
+
+
 def lookup(args):
+    if args.history:
+        return history(args)
     path = RANKING if args.repos else SKILLS
     data = read_json(path, args.fixture)
-    require(args.repos or data.get("version") == 1, "Expected SkillRank API v1")
+    if not args.repos:
+        check_version(data)
     stamp = timestamp(data["updatedAt"])
     baselines = data.get("growthBaselines", {})
     require(isinstance(baselines, dict) and isinstance(data.get("items"), list))
@@ -251,7 +348,7 @@ def parse(argv):
     parser.add_argument("query", nargs="*", help="Task keywords, matched together")
     parser.add_argument("--repos", action="store_true", help="Search the broader repository ranking")
     parser.add_argument("--agent", type=str.lower, help="Exact indexed agent, e.g. codex")
-    parser.add_argument("--category", choices=("all", *TOPICS), default="all")
+    parser.add_argument("--category", choices=("all", *TOPICS))
     keys = parser.add_mutually_exclusive_group()
     keys.add_argument("--api-key", choices=REQUIREMENTS, help="Requirement label only")
     keys.add_argument("--no-api-key", dest="api_key", action="store_const", const="none")
@@ -260,9 +357,25 @@ def parse(argv):
     sorts = parser.add_mutually_exclusive_group()
     sorts.add_argument("--sort", choices=("relevance", "stars", "forks", *("growth-" + w for w in WINDOWS)))
     sorts.add_argument("--growth", choices=WINDOWS, help="Repository net star growth")
-    parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--history", metavar="OWNER/REPO", help="Read one repository's star history")
+    parser.add_argument("--window", choices=WINDOWS, help="History interval (default 7d)")
+    parser.add_argument("--points", action="store_true", help="Include actual history snapshots")
     parser.add_argument("--fixture", type=Path, help="Read a local JSON snapshot or site directory")
     args = parser.parse_args(argv)
+    if args.history is not None:
+        if not valid_repo(args.history):
+            parser.error("--history expects a GitHub OWNER/REPO")
+        if (args.query or args.repos or args.agent is not None or args.category or args.api_key
+                or args.network or args.compare or args.sort or args.growth or args.limit is not None):
+            parser.error("Only --window, --points and --fixture can accompany --history")
+        args.history = args.history.lower()
+        args.window = args.window or "7d"
+        return args
+    if args.window or args.points:
+        parser.error("--window and --points require --history")
+    args.category = args.category or "all"
+    args.limit = args.limit if args.limit is not None else 5
     if not 1 <= args.limit <= 50:
         parser.error("--limit must be 1 to 50")
     if args.growth:

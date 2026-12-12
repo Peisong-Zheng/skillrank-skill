@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timedelta
 from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
@@ -47,6 +48,24 @@ def snapshot():
             ]}
 
 
+def history_snapshot():
+    begin = datetime.strptime(WEEK, "%Y-%m-%dT%H:%M:%SZ")
+    points = [{"at": "2026-02-07T12:00:00Z", "stars": 10},
+              {"at": "2026-04-08T12:00:00Z", "stars": 200}]
+    for index in range(29):
+        at = begin + timedelta(hours=6 * index)
+        points.append({"at": at.isoformat() + "Z", "stars": 100 + index})
+    return {
+        "version": 1, "repo": "Example/Paper.Notes_v1", "repoId": 123, "updatedAt": NOW,
+        "scheduledIntervalHours": 6, "firstSeenAt": points[0]["at"], "points": points,
+        "windows": {
+            "7d": {"status": "ok", "baselineAt": WEEK, "netStars": 28},
+            "30d": {"status": "ok", "baselineAt": points[1]["at"], "netStars": -72},
+            "90d": {"status": "ok", "baselineAt": points[0]["at"], "netStars": 118},
+        },
+    }
+
+
 class SearchTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -62,11 +81,126 @@ class SearchTests(unittest.TestCase):
         self.fixture.write_text(json.dumps(self.data), encoding="utf-8")
         return search.lookup(search.parse(["--fixture", str(self.fixture), *argv]))
 
+    def test_history_default_summary_and_local_site_directory(self):
+        path = self.fixture.parent / "api/v1/history/example/paper.notes_v1.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(history_snapshot()), encoding="utf-8")
+        args = search.parse(["--history", "EXAMPLE/Paper.Notes_v1", "--fixture", str(self.fixture.parent)])
+        report = search.lookup(args)
+        self.assertEqual((report["window"], report["repo"], report["repoId"]),
+                         ("7d", "Example/Paper.Notes_v1", 123))
+        self.assertEqual((report["sampleCount"], report["missingCount"]), (29, 0))
+        self.assertEqual((report["netStars"], report["observedDelta"]), (28, 28))
+        self.assertEqual((report["observedFrom"], report["observedTo"]), (WEEK, NOW))
+        self.assertEqual((report["longGapCount"], report["maxGapHours"]), (0, 6))
+        self.assertEqual(report["sources"], ["fixture:/api/v1/history/example/paper.notes_v1.json"])
+        self.assertNotIn("points", report)
+
+    def test_history_points_preserve_losses_zero_and_null_without_interpolation(self):
+        self.data = history_snapshot()
+        self.data["points"][3]["stars"] = 0
+        self.data["points"][4]["stars"] = None
+        del self.data["points"][6]
+        for window, start, net, gaps in (("7d", 2, 28, 1), ("30d", 1, -72, 2), ("90d", 0, 118, 3)):
+            report = self.query("--history", self.data["repo"], "--window", window, "--points")
+            self.assertEqual(report["points"], self.data["points"][start:])
+            self.assertEqual((report["netStars"], report["longGapCount"]), (net, gaps))
+            self.assertEqual(report["missingCount"], 1)
+            if window == "7d":
+                self.assertEqual((report["sampleCount"], report["maxGapHours"]), (27, 12))
+
+    def test_partial_history_never_supplies_a_full_window_delta(self):
+        self.data = history_snapshot()
+        self.data["repoId"] = None
+        self.data["windows"]["7d"].update(status="missing_baseline", baselineAt=None, netStars=None)
+        del self.data["points"][2]
+        report = self.query("--history", self.data["repo"])
+        self.assertEqual(report["status"], "missing_baseline")
+        self.assertIsNone(report["netStars"])
+        self.assertEqual((report["observedFrom"], report["observedDelta"]), ("2026-05-01T18:00:00Z", 27))
+        self.data["points"] = self.data["points"][-1:]
+        report = self.query("--history", self.data["repo"])
+        self.assertEqual(report["sampleCount"], 1)
+        self.assertIsNone(report["observedDelta"])
+        self.assertIsNone(report["maxGapHours"])
+
+    def test_missing_observation_includes_new_repository_and_absent_endpoint(self):
+        self.data = history_snapshot()
+        self.data["windows"]["7d"].update(status="missing_observation", netStars=None)
+        self.data["points"][2]["stars"] = None
+        report = self.query("--history", self.data["repo"])
+        self.assertEqual((report["status"], report["missingCount"]), ("missing_observation", 1))
+        self.assertEqual((report["netStars"], report["observedDelta"]), (None, 27))
+        self.data["points"] = self.data["points"][3:]
+        self.data["firstSeenAt"] = self.data["points"][0]["at"]
+        report = self.query("--history", self.data["repo"])
+        self.assertEqual((report["netStars"], report["missingCount"]), (None, 0))
+
+    def test_history_baseline_tolerance_and_gap_threshold(self):
+        self.data = history_snapshot()
+        self.data["points"][2]["at"] = self.data["windows"]["7d"]["baselineAt"] = "2026-05-01T04:00:00Z"
+        self.data["points"][3]["at"] = WEEK
+        report = self.query("--history", self.data["repo"])
+        self.assertEqual((report["netStars"], report["maxGapHours"], report["longGapCount"]), (28, 12, 1))
+        self.data["windows"]["7d"]["baselineAt"] = "2026-05-01T03:59:59Z"
+        with self.assertRaises(search.DataError):
+            self.query("--history", self.data["repo"])
+
+    def test_history_rejects_invalid_metadata_or_inconsistent_samples(self):
+        for change in ({"version": 2}, {"version": True}, {"repo": "different/repo"},
+                       {"repoId": False}, {"updatedAt": "2026-05-09T00:00:00Z"}):
+            self.data = dict(history_snapshot(), **change)
+            with self.subTest(change=change), self.assertRaises(search.DataError):
+                self.query("--history", "example/paper.notes_v1")
+        for change in ({"stars": -1}, {"stars": True}, {"stars": 999}, {"at": WEEK}, {"at": "bad"}):
+            self.data = history_snapshot()
+            self.data["points"][-1].update(change)
+            with self.subTest(change=change), self.assertRaises(search.DataError):
+                self.query("--history", self.data["repo"])
+        self.data = history_snapshot()
+        self.data["windows"]["7d"].update(status="missing_baseline", baselineAt=None)
+        with self.assertRaises(search.DataError):
+            self.query("--history", self.data["repo"])
+
+    def test_history_rejects_conflicting_flags_and_malformed_slugs(self):
+        invalid = [["--history", value] for value in
+                   ("org/.", "org/..", "../bad", "org/abc?x", "org/abc#x", "org/a/b",
+                    "https://example.com/x", "org/%2e", "a/b\n", "org/a\\b", "repo")]
+        invalid.extend([["--window", "7d"], ["--points"]])
+        for opt in (["query"], ["--repos"], ["--agent", "codex"], ["--category", "all"],
+                    ["--no-api-key"], ["--network", "none"], ["--compare", "abc"],
+                    ["--sort", "stars"], ["--growth", "7d"], ["--limit", "5"], ["--window", "6d"]):
+            invalid.append(["--history", "example/repo", *opt])
+        for argv in invalid:
+            with self.subTest(argv=argv), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                search.parse(argv)
+        for path in ("/api/v1/history/a/../b.json", "/api/v1/history/a/b.json?x=.json",
+                     "/api/v1/history/Example/Repo.json", "/api/v1/history/a/b.json#x"):
+            with self.assertRaises(search.DataError):
+                search.read_json(path, None)
+
+    def test_history_only_requests_lowercase_snapshot_from_fixed_origin(self):
+        with patch.object(search.http.client, "HTTPSConnection") as client:
+            conn = client.return_value
+            response = conn.getresponse.return_value.__enter__.return_value
+            response.status = 200
+            response.headers = Message()
+            response.headers["Content-Type"] = "application/json"
+            response.read.return_value = json.dumps(history_snapshot()).encode()
+            result = search.lookup(search.parse(["--history", "Example/Paper.Notes_v1", "--points"]))
+            client.assert_called_once_with("skillrank-bh0.pages.dev", timeout=12)
+            path = "/api/v1/history/example/paper.notes_v1.json"
+            self.assertEqual(conn.request.call_args.args, ("GET", path))
+            self.assertEqual(result["sources"], ["https://skillrank-bh0.pages.dev" + path])
+            self.assertEqual(conn.request.call_count, 1)
+
     def test_compound_task_is_conjunctive_and_evidence_is_preserved(self):
         report = self.query("arXiv + Obsidian", "--agent", "Codex")
         self.assertEqual(report["tracked"], 1)
         item = report["items"][0]
         self.assertEqual(item["id"], "paper-notes")
+        self.assertEqual(item["historyUrl"],
+                         "https://skillrank-bh0.pages.dev/api/v1/history/" + item["repo"].lower() + ".json")
         self.assertIn(item["commit"], item["sourceUrl"])
         self.assertEqual(item["verifiedAt"], WEEK)
         self.assertTrue(item["evidenceUrl"].endswith("#L10"))
