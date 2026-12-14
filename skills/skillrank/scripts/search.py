@@ -13,7 +13,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
-HOST = "skillrank-bh0.pages.dev"
+HOST = "getskillrank.com"
+# Historical fixtures can still contain the original Pages deployment URL.
+SITE_ALIASES = ("skillrank-bh0.pages.dev", "www.getskillrank.com")
 SKILLS = "/api/v1/skills.json"
 RANKING = "/data/ranking.json"
 GROWTH = "/data/growth.json"
@@ -101,8 +103,15 @@ def timestamp(value):
 def safe_link(value):
     if not isinstance(value, str) or re.search(r"[\s\\\x00-\x1f]", value):
         return None
-    url = urlsplit(value)
-    if url.scheme == "https" and url.netloc in (HOST, "github.com", "raw.githubusercontent.com"):
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        return None
+    if url.scheme != "https":
+        return None
+    if url.netloc in SITE_ALIASES:
+        return url._replace(netloc=HOST).geturl()
+    if url.netloc in (HOST, "github.com", "raw.githubusercontent.com"):
         return value
     return None
 

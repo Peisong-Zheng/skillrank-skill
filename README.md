@@ -2,9 +2,25 @@
 
 Find an agent skill for a task, check its requirements and compare the evidence. Ask which repositories gained the most GitHub stars over 7, 30 or 90 days.
 
-[SkillRank](https://skillrank-bh0.pages.dev/) · [Agent guide](https://skillrank-bh0.pages.dev/agents/) · [Skill instructions](skills/skillrank/SKILL.md) · [中文快速上手](#中文快速上手)
+[SkillRank](https://getskillrank.com/) · [Agent guide](https://getskillrank.com/agents/) · [Skill instructions](skills/skillrank/SKILL.md) · [中文快速上手](#中文快速上手)
 
-## Use with an agent
+## Install for Codex
+
+Run this from your project directory with [Node.js](https://nodejs.org/) 22.20+ and Git installed.
+
+```sh
+npx skills add Peisong-Zheng/skillrank-skill --skill skillrank --agent codex --project
+```
+
+Start a new Codex session and try this prompt.
+
+> Use $skillrank to compare pptx, nature-paper2ppt and codex-ppt. Link each SkillRank page and its source file. Flag any uncertain requirements.
+
+[See the same three skills on SkillRank](https://getskillrank.com/skills/?compare=pptx,nature-paper2ppt,codex-ppt). The Python client requires Python 3.9+ and no API key.
+
+**Updating an existing copy** — Run the install command again in the same project, or replace the complete `skillrank` folder for a manual installation. Versions from before the domain change can return empty detail links. The current client reads [getskillrank.com](https://getskillrank.com/) and recognizes links in older snapshots.
+
+## Manual installation and other agents
 
 1. Clone this repository or download and extract its ZIP archive.
 2. Copy the complete [skills/skillrank](skills/skillrank/) folder into your agent's skills directory. For a single Codex project the resulting entry point should be `.agents/skills/skillrank/SKILL.md` under the project root. Keep the sibling `scripts/` and `agents/` directories.
@@ -76,11 +92,11 @@ Pass a public repository name from the index to `--history OWNER/REPO`. The defa
 
 ### Data and privacy
 
-The client fetches HTTPS snapshots from `skillrank-bh0.pages.dev`. Keyword searches and filters run locally. A history lookup sends the lowercased repository name in the URL path. The client uses no API keys, follows no redirects and limits each response to 5 MiB. It never downloads or runs the skills it finds. Review each source before use. Indexed claims may change after verification.
+The client fetches HTTPS snapshots from `getskillrank.com`. Keyword searches and filters run locally. A history lookup sends the lowercased repository name in the URL path. The client uses no API keys, follows no redirects and limits each response to 5 MiB. It never downloads or runs the skills it finds. Review each source before use. Indexed claims may change after verification.
 
-- [Individual skills](https://skillrank-bh0.pages.dev/api/v1/skills.json) cover a curated subset with task-level evidence.
-- [Repository ranking](https://skillrank-bh0.pages.dev/data/ranking.json) and [growth](https://skillrank-bh0.pages.dev/data/growth.json) cover the broader tracked collection. Growth queries check timestamps and totals across both snapshots.
-- [Example repository history](https://skillrank-bh0.pages.dev/api/v1/history/anthropics/skills.json) shows the v1 timeline. The client checks the requested repository, timestamps and endpoint arithmetic before reporting a net change.
+- [Individual skills](https://getskillrank.com/api/v1/skills.json) cover a curated subset with task-level evidence.
+- [Repository ranking](https://getskillrank.com/data/ranking.json) and [growth](https://getskillrank.com/data/growth.json) cover the broader tracked collection. Growth queries check timestamps and totals across both snapshots.
+- [Example repository history](https://getskillrank.com/api/v1/history/anthropics/skills.json) shows the v1 timeline. The client checks the requested repository, timestamps and endpoint arithmetic before reporting a net change.
 
 ### Offline testing
 
@@ -93,6 +109,10 @@ python -B -m unittest discover -s tests -v
 Use `--fixture PATH` to read the matching skills, ranking or history JSON file directly, or specify a local site directory. For example, `--history anthropics/skills --fixture public` reads `public/api/v1/history/anthropics/skills.json`. A standalone ranking file supplies its own growth values. A site directory also checks the separate growth feed for rankings. Fixture output is labeled as local data.
 
 ## 中文快速上手
+
+在项目目录运行上方的 `npx skills add` 命令即可安装到当前 Codex 项目。重新打开会话，试着问「用 $skillrank 对比 pptx、nature-paper2ppt 和 codex-ppt，列出详情页和源文件，标明哪些依赖尚不确定」。[查看对比示例](https://getskillrank.com/skills/?compare=pptx,nature-paper2ppt,codex-ppt)。
+
+若旧版本的详情链接为空，请在同一目录重新安装，或手动更新整个技能目录。新版使用正式域名 [getskillrank.com](https://getskillrank.com/)，也能识别旧快照中的链接。
 
 下载并解压仓库，将完整的 `skills/skillrank` 文件夹复制到目标项目的 `.agents/skills/` 下，确保入口是 `.agents/skills/skillrank/SKILL.md`。在 Codex 中使用 `$skillrank`。也可以从本仓库根目录直接运行 Python 客户端，无需配置密钥。
 

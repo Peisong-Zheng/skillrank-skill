@@ -29,7 +29,7 @@ def skill(slug, stars, delta, **fields):
         "apiKey": "none", "network": "optional", "license": "MIT",
         "verifiedAt": WEEK, "path": "SKILL.md", "commit": commit,
         "sourceUrl": link, "evidenceUrl": link + "#L10",
-        "url": f"https://skillrank-bh0.pages.dev/skills/{slug}/",
+        "url": f"https://getskillrank.com/skill/{slug}/",
         "summary": "Test entry", "summaryZh": "示例", "stars": stars, "forks": 4,
         "pushedAt": WEEK, "starGrowth": {"7d": delta, "30d": None, "90d": None},
     }, **fields)
@@ -188,10 +188,10 @@ class SearchTests(unittest.TestCase):
             response.headers["Content-Type"] = "application/json"
             response.read.return_value = json.dumps(history_snapshot()).encode()
             result = search.lookup(search.parse(["--history", "Example/Paper.Notes_v1", "--points"]))
-            client.assert_called_once_with("skillrank-bh0.pages.dev", timeout=12)
+            client.assert_called_once_with("getskillrank.com", timeout=12)
             path = "/api/v1/history/example/paper.notes_v1.json"
             self.assertEqual(conn.request.call_args.args, ("GET", path))
-            self.assertEqual(result["sources"], ["https://skillrank-bh0.pages.dev" + path])
+            self.assertEqual(result["sources"], ["https://getskillrank.com" + path])
             self.assertEqual(conn.request.call_count, 1)
 
     def test_compound_task_is_conjunctive_and_evidence_is_preserved(self):
@@ -199,8 +199,9 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(report["tracked"], 1)
         item = report["items"][0]
         self.assertEqual(item["id"], "paper-notes")
+        self.assertEqual(item["url"], "https://getskillrank.com/skill/paper-notes/")
         self.assertEqual(item["historyUrl"],
-                         "https://skillrank-bh0.pages.dev/api/v1/history/" + item["repo"].lower() + ".json")
+                         "https://getskillrank.com/api/v1/history/" + item["repo"].lower() + ".json")
         self.assertIn(item["commit"], item["sourceUrl"])
         self.assertEqual(item["verifiedAt"], WEEK)
         self.assertTrue(item["evidenceUrl"].endswith("#L10"))
@@ -229,6 +230,34 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(result["status"], "partial")
         self.assertEqual([r["id"] for r in result["items"]], ["icons", "paper-notes"])
         self.assertIsNone(result["items"][0]["license"])
+        self.assertEqual([r["url"] for r in result["items"]], [
+            "https://getskillrank.com/skill/icons/",
+            "https://getskillrank.com/skill/paper-notes/",
+        ])
+
+    def test_aliases_in_saved_snapshots_use_the_canonical_host(self):
+        for host in ("skillrank-bh0.pages.dev", "www.getskillrank.com"):
+            with self.subTest(host=host):
+                path = "/skill/paper-notes/?lang=zh#details"
+                self.data["items"][0]["url"] = "https://" + host + path
+                item = self.query("obsidian")["items"][0]
+                self.assertEqual(item["url"], "https://getskillrank.com" + path)
+                self.assertEqual(item["sourceUrl"], self.data["items"][0]["sourceUrl"])
+
+    def test_invalid_site_links_are_dropped_without_losing_the_result(self):
+        for url in ("https://getskillrank.com.example.org/", "https://getskillrank.com@invalid.example/",
+                    "https://unknown.pages.dev/", "http://getskillrank.com/", "https://[invalid"):
+            with self.subTest(url=url):
+                self.data["items"][0]["url"] = url
+                self.assertIsNone(self.query("obsidian")["items"][0]["url"])
+
+    def test_comparison_and_ranking_cite_live_endpoints(self):
+        with patch.object(search, "read_json", return_value=self.data):
+            report = search.lookup(search.parse(["--compare", "icons", "images"]))
+        self.assertEqual(report["sources"], ["https://getskillrank.com/api/v1/skills.json"])
+        with patch.object(search, "read_json", return_value=self.data):
+            ranking = search.lookup(search.parse(["--repos", "--sort", "stars"]))
+        self.assertEqual(ranking["sources"], ["https://getskillrank.com/data/ranking.json"])
 
     def test_compare_trims_and_deduplicates_comma_separated_ids(self):
         result = self.query("--compare", " deck-builder, paper-notes ", " , DECK-BUILDER")
@@ -284,6 +313,10 @@ class SearchTests(unittest.TestCase):
                              "--category", "reading"])
         path.write_text(json.dumps(growth), encoding="utf-8")
         self.assertEqual(search.lookup(args)["compared"], 2)
+        with patch.object(search, "read_json", side_effect=[self.data, growth]):
+            live = search.lookup(search.parse(["--growth", "7d", "--category", "reading"]))
+        self.assertEqual(live["sources"], ["https://getskillrank.com/data/ranking.json",
+                                           "https://getskillrank.com/data/growth.json"])
         growth["updatedAt"] = WEEK
         path.write_text(json.dumps(growth), encoding="utf-8")
         with self.assertRaises(search.DataError):
@@ -325,7 +358,7 @@ class SearchTests(unittest.TestCase):
             response.headers["Content-Type"] = "application/json"
             response.read.return_value = json.dumps(self.data).encode()
             search.lookup(search.parse(["private-term"]))
-            client.assert_called_once_with("skillrank-bh0.pages.dev", timeout=12)
+            client.assert_called_once_with("getskillrank.com", timeout=12)
             self.assertEqual(conn.request.call_args.args, ("GET", "/api/v1/skills.json"))
             self.assertNotIn("private-term", str(conn.request.call_args))
             response.read.assert_called_once_with(search.MAX_BYTES + 1)

@@ -28,6 +28,7 @@ All keywords must match. For a multi-step workflow with no single match, search 
 
 ## Interpret the response
 
+- For individual skills link the returned `url` as the SkillRank detail page when present. Use `historyUrl` for the repository timeline. Preserve the distinction between the catalog and the upstream source.
 - Cite the exact `sourceUrl` and relevant `evidenceUrl` with `verifiedAt` for skill recommendations. Include the task fit and material trade-offs. Unknown or absent fields do not establish compatibility, licensing, offline support or safety. Distinguish documented compatibility from a successful test.
 - If `needsReview` is true, flag the changed or missing upstream file. Limit claims to the cited historical commit and identify current requirements as unverified.
 - For rankings cite the snapshot URL, `updatedAt` and category. Report `baselineAt`, `compared` out of `tracked` and net stars for growth. Windows are `7d`, `30d` and `90d`. Only positive gains rank.
@@ -37,6 +38,6 @@ All keywords must match. For a multi-step workflow with no single match, search 
 
 ## Without Python
 
-See [SkillRank's agent guide](https://skillrank-bh0.pages.dev/agents/). Read [individual skills](https://skillrank-bh0.pages.dev/api/v1/skills.json) for task matching or [rankings](https://skillrank-bh0.pages.dev/data/ranking.json) and [growth](https://skillrank-bh0.pages.dev/data/growth.json) for repositories. Match their `updatedAt` values before joining them. For a compact response use `/api/v1/{category}/top.json` or `/api/v1/{category}/trending-7d.json` on the same site.
+See [SkillRank's agent guide](https://getskillrank.com/agents/). Read [individual skills](https://getskillrank.com/api/v1/skills.json) for task matching or [rankings](https://getskillrank.com/data/ranking.json) and [growth](https://getskillrank.com/data/growth.json) for repositories. Match their `updatedAt` values before joining them. For a compact response use `/api/v1/{category}/top.json` or `/api/v1/{category}/trending-7d.json` on the same site.
 
 For history read `/api/v1/history/{owner}/{repo}.json` with both names lowercase. Use the requested entry under `windows` and only the corresponding range of points.
