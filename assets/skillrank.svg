@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="316" viewBox="0 0 1280 316" role="img" aria-labelledby="title desc">
+  <title id="title">SkillRank</title>
+  <desc id="desc">Find and compare AI agent skills. An abstract blue trend line rises towards a gold star.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".35">
+      <stop stop-color="#0a142d"/><stop offset="1" stop-color="#162e70"/>
+    </linearGradient>
+    <linearGradient id="logo" x2=".65" y2="1">
+      <stop stop-color="#a8dbff"/><stop offset=".55" stop-color="#74a1ff"/><stop offset="1" stop-color="#426aff"/>
+    </linearGradient>
+    <linearGradient id="line">
+      <stop stop-color="#3f6cff" stop-opacity="0"/><stop offset=".44" stop-color="#548aff"/><stop offset="1" stop-color="#a7f3ff"/>
+    </linearGradient>
+    <linearGradient id="fill" x2=".2" y2="1">
+      <stop stop-color="#599aff" stop-opacity=".66"/><stop offset="1" stop-color="#3457ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".25" y2="1">
+      <stop stop-color="#fff4bd"/><stop offset="1" stop-color="#ffb93e"/>
+    </linearGradient>
+    <pattern id="dots" x="6" y="1" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="7" cy="7" r="1.6" fill="white" opacity=".17"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <mask id="right"><path fill="url(#fade)" d="M420 0h860v316H420z"/></mask>
+    <clipPath id="frame"><rect width="1280" height="316" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="316" fill="url(#bg)"/>
+    <rect width="1280" height="316" fill="url(#dots)" mask="url(#right)"/>
+    <path d="M582 305C688 285 721 254 793 223S888 125 971 159S1050 176 1157 67L1280 -62V316H582Z" fill="url(#fill)"/>
+    <path d="M582 305C688 285 721 254 793 223S888 125 971 159S1050 176 1157 67L1280 -62" stroke="url(#line)" stroke-width="6" fill="none"/>
+    <g stroke="#7499ff" stroke-width="2" stroke-dasharray="4 7" opacity=".65">
+      <path d="M793 223V316M971 159V316M1157 67V316"/>
+    </g>
+    <g fill="#162e70" stroke-width="5">
+      <circle cx="793" cy="223" r="8" stroke="#719aff"/>
+      <circle cx="971" cy="159" r="9" stroke="#8bbfff"/>
+    </g>
+    <g transform="translate(1157 67)">
+      <circle r="53" stroke="#79b6ff" stroke-opacity=".4" fill="#83a8ff" fill-opacity=".09"/>
+      <circle r="38" stroke="#88b7ff" stroke-width="2" fill="#112458"/>
+      <path d="M0 -23 7 -8 24 -6 12 6 15 22 0 14 -15 22 -12 6 -24 -6 -7 -8Z" fill="url(#gold)" stroke="url(#gold)" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(79 77) scale(2.45) skewX(-12)" fill="url(#logo)">
+      <rect y="19" width="8.4" height="15" rx="2.6"/>
+      <rect x="11.2" y="10" width="8.4" height="24" rx="2.6"/>
+      <rect x="22.4" y="1" width="8.4" height="33" rx="2.6"/>
+    </g>
+    <g font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+      <text x="174" y="159" fill="#fff" font-size="102" font-weight="700" letter-spacing="-4">SkillRank</text>
+      <text x="64" y="236" fill="#e0ebff" font-size="39" letter-spacing="-.7">Find and compare AI agent skills.</text>
+    </g>
+  </g>
+</svg>

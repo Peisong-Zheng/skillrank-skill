@@ -211,6 +211,102 @@ class SearchTests(unittest.TestCase):
         self.data["items"].append(skill("glossary", 92, 5, tags=["Obsidian"], repo="example/arxiv"))
         self.assertEqual(self.query("arxiv obsidian")["tracked"], 1)
 
+    def test_agent_name_is_not_a_task_keyword(self):
+        self.data["items"].append(skill("slides", 999, 1, agents=["claude-code"]))
+        self.data["items"].append(skill("refactor", 10, 2, categories=["code"]))
+        for query in ("programming", "编程"):
+            self.assertEqual([item["id"] for item in self.query(query)["items"]], ["refactor"])
+            self.assertEqual(self.query(query, "--agent", "claude-code")["tracked"], 0)
+        self.assertEqual(self.query("--agent", "claude-code")["items"][0]["id"], "slides")
+
+    def test_dashboard_singular_plural_and_chinese(self):
+        self.data["items"].append(skill("admin", 42, 1, summary="Design dashboards"))
+        for query in ("dashboard", "dashboards", "仪表盘"):
+            self.assertEqual(self.query(query, "--agent", "codex")["items"][0]["id"], "admin")
+
+    def test_missing_fixture_identifies_the_feed_without_the_local_path(self):
+        with self.assertRaisesRegex(search.DataError, "^Missing local snapshot: api/v1/guides.json$"):
+            search.lookup(search.parse(["--guides", "--fixture", str(self.fixture.parent)]))
+
+    def test_comparison_url_only_contains_two_or_three_known_skill_ids(self):
+        result = self.query("--compare", "icons", "not-a-match", "images", "icons")
+        self.assertEqual(result["comparisonUrl"], "https://getskillrank.com/skills/#compare=icons,images")
+        self.assertIsNone(self.query("--compare", "icons", "other")["comparisonUrl"])
+        self.assertIsNone(self.query("--compare", "icons", "colors", "images", "paper-notes")["comparisonUrl"])
+        repos = self.query("--repos", "--compare", "example/icons", "example/colors")
+        self.assertEqual(repos["status"], "ok")
+        self.assertNotIn("comparisonUrl", repos)
+
+    def test_conflicting_filters_fail_clearly(self):
+        for argv in (["--compare", "icons", "--limit", "1"], ["--repos", "--compare", "icons"],
+                     ["--guide", "web-design", "--growth", "7d"], ["--guides", "--agent", "codex"],
+                     ["--guide", "web-design", "--compare", "icons"], ["--guides", "--points"],
+                     ["--guides", "--history", "example/icons"], ["--guide", ""]):
+            with self.subTest(argv=argv), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                search.parse(argv)
+
+    def test_baseline_cannot_be_more_than_eight_hours_early(self):
+        self.data["growthBaselines"]["7d"] = "2026-05-01T04:00:00Z"
+        self.assertEqual(self.query("--growth", "7d")["status"], "ok")
+        self.data["growthBaselines"]["7d"] = "2026-05-01T03:59:59Z"
+        with self.assertRaises(search.DataError):
+            self.query("--growth", "7d")
+
+    def guides(self):
+        directory = self.fixture.parent / "api/v1"
+        (directory / "guides").mkdir(parents=True)
+        index = {"version": 1, "updatedAt": NOW, "items": [
+            {"slug": "slides", "title": "Slides", "titleZh": "幻灯片",
+             "intro": "Pick a tool", "introZh": "选择工具", "dataUrl": "https://invalid.example/"}]}
+        data = {"version": 1, "updatedAt": NOW, "slug": "slides",
+                "verify": "Open it", "verifyZh": "打开文件", "items": [
+                    {"repo": "example/" + sid, "skills": [
+                        {"id": sid, "use": "Create", "useZh": "制作"}]}
+                    for sid in ("images", "deck-builder")],
+                "picks": [{"id": "deck-builder", "when": "Make slides", "whenZh": "做幻灯片"}]}
+        for name, obj in (("guides", index), ("guides/slides", data), ("skills", self.data)):
+            (directory / (name + ".json")).write_text(json.dumps(obj), encoding="utf-8")
+        return index, data
+
+    def test_guide_includes_evidence_and_applies_constraints_before_limit(self):
+        self.guides()
+        def query(*argv):
+            return search.lookup(search.parse(["--fixture", str(self.fixture.parent), *argv]))
+        self.assertEqual(query("--guides")["items"][0]["url"], "https://getskillrank.com/skills/guides/slides/")
+        result = query("--guide", "slides")
+        self.assertEqual(result["guide"]["verify"], "Open it")
+        self.assertEqual([s["id"] for s in result["items"]], ["deck-builder", "images"])
+        self.assertEqual(result["items"][0]["whenZh"], "做幻灯片")
+        self.assertEqual(query("--guide", "slides", "make")["tracked"], 1)
+        self.assertIn("SKILL.md", result["items"][0]["sourceUrl"])
+        self.assertTrue(all(s.startswith("fixture:") for s in result["sources"]))
+        self.assertEqual(query("--guide", "slides", "--sort", "stars")["items"][0]["id"], "images")
+        self.assertEqual(query("--guide", "slides", "--agent", "cursor", "--limit", "1")["items"][0]["id"], "images")
+        self.assertEqual(query("--guide", "slides", "--agent", "cursor", "--no-api-key")["status"], "no_matches")
+
+    def test_no_custom_guide_path_or_query_is_transmitted(self):
+        index, detail = self.guides()
+        with patch.object(search, "read_json", return_value=index) as read, self.assertRaises(search.DataError):
+            search.lookup(search.parse(["--guide", "../unknown"]))
+        read.assert_called_once_with("/api/v1/guides.json", None)
+        with patch.object(search, "read_json", side_effect=[index, detail, self.data]) as read:
+            result = search.lookup(search.parse(["--guide", "slides", "private-phrase"]))
+        self.assertEqual(result["status"], "no_matches")
+        self.assertEqual([call.args[0] for call in read.call_args_list],
+                         ["/api/v1/guides.json", "/api/v1/guides/slides.json", "/api/v1/skills.json"])
+
+    def test_guide_rejects_stale_or_mismatched_membership(self):
+        index, detail = self.guides()
+        args = search.parse(["--guide", "slides"])
+        for change in ({"slug": "other"}, {"updatedAt": WEEK}, {"picks": [{"id": "absent"}]}):
+            with patch.object(search, "read_json", side_effect=[index, dict(detail, **change), self.data]):
+                with self.assertRaises(search.DataError):
+                    search.lookup(args)
+        detail["items"][0]["repo"] = "other/repo"
+        with patch.object(search, "read_json", side_effect=[index, detail, self.data]):
+            with self.assertRaises(search.DataError):
+                search.lookup(args)
+
     def test_presentation_aliases(self):
         for term in ("PPT", "pptx", "幻灯片", "演示文稿", "slides"):
             with self.subTest(term=term):
