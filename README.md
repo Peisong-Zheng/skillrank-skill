@@ -1,8 +1,12 @@
 [![SkillRank — Find and compare AI agent skills](assets/skillrank.svg)](https://getskillrank.com/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=banner)
 
-[![Python 3.9+](assets/python.svg)](docs/cli.md) [![MIT license](assets/mit.svg)](LICENSE) · [Live rankings](https://getskillrank.com/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=rankings) · [Compare three skills](https://getskillrank.com/skills/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=compare#compare=frontend-design,interface-design,better-interface) · [CLI reference](docs/cli.md) · [中文指南](README.zh-CN.md)
+[![Python 3.9+](assets/python.svg)](docs/cli.md) [![MIT license](assets/mit.svg)](LICENSE) · [Agent skill rankings](https://getskillrank.com/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=rankings) · [Compare three skills](https://getskillrank.com/skills/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=compare#compare=frontend-design,interface-design,better-interface) · [CLI reference](docs/cli.md) · [中文指南](README.zh-CN.md)
 
-**SkillRank helps Codex and Claude Code choose a skill for the job.** Ask which skills fit your task, what they require and where to verify the answers. Track GitHub stars over time at the repository level.
+**SkillRank helps you choose an agent skill for Codex or Claude Code.** Compare what each skill does, check its requirements and follow the evidence back to the original SKILL.md.
+
+**Try it in your browser** · [Browse by task](https://getskillrank.com/skills/tasks/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=tasks) · [See which repositories gained the most stars in 7 days](https://getskillrank.com/trending/all/7d/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=weekly)
+
+For example, [extracting tables from a text PDF](https://getskillrank.com/skills/tasks/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=pdf-tables#pdf-tables) calls for different tools than working with scans. Check the task requirements first. GitHub stars measure interest in the whole repository.
 
 ## Quick start
 

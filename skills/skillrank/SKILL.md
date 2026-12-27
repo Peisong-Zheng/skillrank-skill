@@ -56,6 +56,8 @@ In keyword mode all terms must match. For a multi-step workflow with no single m
 
 ## Without Python
 
+For a browser view, open [Agent Skill Rank](https://getskillrank.com/) to compare repositories by GitHub stars and growth. To choose an individual skill, [browse by task](https://getskillrank.com/skills/tasks/) and check the requirements and linked sources.
+
 See [SkillRank's agent guide](https://getskillrank.com/agents/). For a documented task, start with the [task index](https://getskillrank.com/api/v1/tasks.json) and follow the matching task detail link. For workflows, find a slug in [task guides](https://getskillrank.com/api/v1/guides.json) and read `/api/v1/guides/{slug}.json` on that host. For compatibility browse the [Codex](https://getskillrank.com/api/v1/platforms/codex.json) or [Claude Code](https://getskillrank.com/api/v1/platforms/claude-code.json) indexes.
 
 Read [individual skills](https://getskillrank.com/api/v1/skills.json) for task matching or [rankings](https://getskillrank.com/data/ranking.json) and [growth](https://getskillrank.com/data/growth.json) for repositories. Match their `updatedAt` values before joining them. For a compact response use `/api/v1/{category}/top.json` or `/api/v1/{category}/trending-7d.json` on the same site.

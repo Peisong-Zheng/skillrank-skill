@@ -1,8 +1,12 @@
 [![SkillRank 智能体技能检索与比较](assets/skillrank.svg)](https://getskillrank.com/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=zh-banner)
 
-[English](README.md) · [实时榜单](https://getskillrank.com/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=zh-ranking) · [在线对比](https://getskillrank.com/skills/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=zh-compare#compare=frontend-design,interface-design,better-interface) · [命令参考](docs/cli.md)
+[English](README.md) · [智能体技能排行榜](https://getskillrank.com/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=zh-ranking) · [在线对比](https://getskillrank.com/skills/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=zh-compare#compare=frontend-design,interface-design,better-interface) · [命令参考](docs/cli.md)
 
-**让 Codex 或 Claude Code 帮你选 Skill。** 说明要做的事，SkillRank 会提供适用场景、兼容性、依赖和可核验的源文件。你也可以查一个仓库的 GitHub 星数走势。
+**用 SkillRank 为 Codex 或 Claude Code 选择技能。** 比较技能的适用场景和使用要求，再打开对应版本的 SKILL.md 核对依据。
+
+**免安装体验** · [按任务查找技能](https://getskillrank.com/skills/tasks/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=zh-tasks) · [查看近 7 天星标净增榜](https://getskillrank.com/trending/all/7d/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=zh-weekly)
+
+例如，[从文字版 PDF 中提取表格](https://getskillrank.com/skills/tasks/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=zh-pdf-tables#pdf-tables)与处理扫描件需要的工具可能不同。先核对任务要求，再参考 GitHub 星标衡量整个仓库的热度。
 
 ## 安装到当前项目
 
