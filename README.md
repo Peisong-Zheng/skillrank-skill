@@ -24,6 +24,10 @@ Choose the project scope if prompted. Start a new session in that project. In Co
 
 > $skillrank I'm building an admin dashboard in Codex. Compare frontend-design, interface-design and better-interface. Which one fits? Cite its SKILL.md and flag unknown requirements.
 
+## Evidence for a task
+
+From a clone of this repository, run `python -I -B skills/skillrank/scripts/advise.py --task "UX review"`. The advisor checks the published snapshots and explains the conditions, sources and limits for each suggestion. Your task stays local. For offline use, see the [CLI and read-only MCP guide](docs/cli.md#conditional-advice).
+
 ## What a useful answer looks like
 
 For this dashboard, start with **[interface-design](https://getskillrank.com/skill/interface-design/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=example)**. It covers admin panels and interactive controls, and its entry lists Codex. The snapshot leaves API key and network requirements unknown. Check the [pinned SKILL.md](https://github.com/Dammyjay93/interface-design/blob/2f9be3206855bcb2d1d0af262c8bae25cba6658d/.claude/skills/interface-design/SKILL.md) and [compatibility evidence](https://github.com/Dammyjay93/interface-design/blob/2f9be3206855bcb2d1d0af262c8bae25cba6658d/README.md) before adopting it.
@@ -69,6 +73,14 @@ python skills/skillrank/scripts/search.py --compare frontend-design interface-de
 
 A complete comparison returns `status: "ok"`, three `items` and a `comparisonUrl` that opens the same selection. See the [command reference](docs/cli.md) for filters, local snapshots and growth statuses, or use the [public JSON feeds](https://getskillrank.com/agents/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=api) directly.
 
+### Match a task locally
+
+```sh
+python skills/skillrank/scripts/search.py --task "Design an admin dashboard" --agent codex --limit 3 --fixture path/to/search.json
+```
+
+`--task` needs the combined search snapshot and the bundled `scripts/task_search.py`. Without `--fixture` it makes one GET request to `/api/v1/search.json`. Your description and filters stay local. Set hard constraints with `--agent`, `--category`, `--api-key` and `--network`. Read `decision` and `message` before recommending a result. Each `match` gives a reason and a limitation. A missing or inconsistent snapshot produces an error. Keyword searches, guides, comparisons and rankings still work separately.
+
 ## FAQ
 
 **What does SkillRank send?** The Python client reads public HTTPS snapshots from `getskillrank.com`. It filters keywords and constraints locally. Guide and history lookups send the published guide slug or repository name in the URL. The client never downloads or executes suggested skills. The [installer](https://github.com/vercel-labs/skills#telemetry) has its own telemetry settings.
@@ -77,7 +89,7 @@ A complete comparison returns `status: "ok"`, three `items` and a `comparisonUrl
 
 **Can I install manually?** Download the [ZIP](https://github.com/Peisong-Zheng/skillrank-skill/archive/refs/heads/main.zip) or clone this repository. Copy the complete [skillrank folder](skills/skillrank/) into `.agents/skills/` for Codex or `.claude/skills/` for Claude Code. Other agents can use the [instructions](skills/skillrank/SKILL.md) and the Python client.
 
-**How do I update or fix a missing skill?** Rerun the same command in the project, or replace the whole skill folder for a manual install. Check that `skillrank/SKILL.md` and `skillrank/scripts/search.py` both exist under your agent's skills directory. Then start a new session.
+**How do I update or fix a missing skill?** Rerun the same command in the project, or replace the whole skill folder for a manual install. Check for `skillrank/SKILL.md`, `skillrank/scripts/search.py` and `skillrank/scripts/task_search.py` under your agent's skills directory. Then start a new session.
 
 ## License
 

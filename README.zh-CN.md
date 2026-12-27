@@ -33,6 +33,10 @@ npx skills add Peisong-Zheng/skillrank-skill --skill skillrank --agent claude-co
 
 </details>
 
+## 查看推荐依据
+
+在克隆的仓库根目录运行 `python -I -B skills/skillrank/scripts/advise.py --task "界面评审" --lang zh`。客户端读取公开快照，在本地匹配任务并给出适用条件、依据和限制。可加 `--agent codex` 或 `--compare ux-designer better-interface`。离线用法见 [CLI 与只读 MCP 说明](docs/cli.md#conditional-advice)。
+
 ## 可以接着问
 
 - 帮我找适合 Codex 的论文写作技能，筛出明确不需要 API 密钥且可离线使用的选项。
@@ -52,6 +56,14 @@ python skills/skillrank/scripts/search.py "仪表盘" --agent codex
 python skills/skillrank/scripts/search.py --compare frontend-design interface-design better-interface
 python skills/skillrank/scripts/search.py --history anthropics/skills --window 30d --points
 ```
+
+### 按任务描述在本地匹配
+
+```sh
+python skills/skillrank/scripts/search.py --task "设计后台仪表盘" --agent codex --limit 3 --fixture path/to/search.json
+```
+
+`--task` 需要包含技能和任务索引的完整搜索快照，以及随附的 `scripts/task_search.py`。省略 `--fixture` 时，客户端只向 `/api/v1/search.json` 发起一次 GET 请求。任务描述和筛选条件都留在本地。请用 `--agent`、`--category`、`--api-key`、`--network` 明确指定硬性条件。推荐前先看 `decision` 和 `messageZh`，再看各项 `match` 中的匹配理由和局限。快照缺失或版本不一致会报错。关键词、专题、对比和榜单模式仍可独立使用。
 
 ## 常见问题
 

@@ -3,6 +3,7 @@
 
 import argparse
 import http.client
+import importlib.util
 import json
 import re
 import sys
@@ -10,13 +11,14 @@ import unicodedata
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 
 HOST = "getskillrank.com"
 # Historical fixtures can still contain the original Pages deployment URL.
 SITE_ALIASES = ("skillrank-bh0.pages.dev", "www.getskillrank.com")
 SKILLS = "/api/v1/skills.json"
+SEARCH = "/api/v1/search.json"
 GUIDES = "/api/v1/guides.json"
 GUIDE_PATH = "/api/v1/guides/"
 RANKING = "/data/ranking.json"
@@ -70,7 +72,7 @@ def valid_repo(value):
 def read_json(path, fixture):
     if path.startswith(GUIDE_PATH):
         require(re.fullmatch(r"[a-z0-9-]{1,80}\.json", path[len(GUIDE_PATH):]), "Unknown guide")
-    elif path not in (SKILLS, RANKING, GROWTH, GUIDES):
+    elif path not in (SKILLS, SEARCH, RANKING, GROWTH, GUIDES):
         require(path.startswith(HISTORY) and path.endswith(".json") and path == path.lower()
                 and valid_repo(path[len(HISTORY):-5]), "Unknown endpoint")
     if fixture is not None:
@@ -258,6 +260,107 @@ def task_guide(args, index):
     return guide, notes, path
 
 
+def load_task_search():
+    """Load only the bundled matcher, including under python -I."""
+    path = Path(__file__).resolve().with_name("task_search.py")
+    require(path.is_file(), "Missing task_search.py. Install the complete SkillRank skill.")
+    spec = importlib.util.spec_from_file_location("task_search", path)
+    require(spec is not None and spec.loader is not None, "Cannot load task_search.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def task_index(data, by_id):
+    """Reject mixed catalog and task data even if the query would skip a bad entry."""
+    def strings(values):
+        return isinstance(values, list) and all(isinstance(v, str) and v.strip() for v in values)
+
+    index = data.get("index")
+    require(isinstance(index, dict) and type(index.get("schema")) is int and index["schema"] == 1,
+            "Expected a SkillRank search snapshot with index schema 1")
+    require(index.get("updatedAt") == data["updatedAt"], "Task index and skills do not match")
+    for key, kind in (("tasks", list), ("concepts", dict), ("rules", dict),
+                      ("examples", dict), ("blocked", list)):
+        require(isinstance(index.get(key), kind), "Invalid task index: " + key)
+    require(strings(index["blocked"]) and set(index["blocked"]) <= by_id.keys(),
+            "Invalid blocked skill IDs")
+    for sid, example in index["examples"].items():
+        require(sid in by_id and isinstance(example, dict)
+                and all(isinstance(v, str) for v in example.values()), "Invalid task example")
+    tasks = set()
+    for task in index["tasks"]:
+        require(isinstance(task, dict) and all(isinstance(task.get(k), str) and task[k].strip()
+                for k in ("id", "title", "titleZh", "symptom", "symptomZh"))
+                and task["id"] not in tasks, "Invalid task entry")
+        require(all(strings(task.get(k)) for k in ("phrases", "phrasesZh", "skills"))
+                and set(task["skills"]) <= by_id.keys(), "Invalid task mapping")
+        tasks.add(task["id"])
+    concepts = index["concepts"]
+    require(all(strings(words) for words in concepts.values()), "Invalid task concepts")
+    for tid, groups in index["rules"].items():
+        require(tid in tasks and isinstance(groups, list) and
+                all(strings(g) and g and set(g) <= concepts.keys() for g in groups),
+                "Invalid task rules")
+    return index
+
+
+def current_task_source(row):
+    """A missing or stale source should withhold just this skill from recommendations."""
+    commit, path = row.get("commit"), row.get("path")
+    if not (valid_repo(row["repo"]) and isinstance(commit, str)
+            and re.fullmatch(r"[0-9a-f]{40}", commit) and isinstance(path, str)
+            and path.split("/")[-1] == "SKILL.md" and "\\" not in path
+            and all(part not in ("", ".", "..") for part in path.split("/"))):
+        return False
+    try:
+        source = f"https://github.com/{row['repo']}/blob/{commit}/{quote(path)}"
+        checked = timestamp(row.get("checkedPushedAt"))
+        return (row.get("sourceUrl") == source
+                and timestamp(row.get("pushedAt")) <= checked <= timestamp(row.get("verifiedAt")))
+    except (DataError, UnicodeEncodeError):
+        return False
+
+
+def task_results(args, data, rows, by_id):
+    require(rows, "Missing skills in search snapshot")
+    index = task_index(data, by_id)
+    for row, original in zip(rows, data["items"]):
+        require(type(original.get("pendingCheck")) is bool, "Expected a pendingCheck flag")
+        require(isinstance(row["tags"], list) and isinstance(row["summary"], str)
+                and isinstance(row["summaryZh"], str), "Invalid task search fields")
+        row["pendingCheck"] = original["pendingCheck"] or (
+            not row.get("needsReview") and not current_task_source(original))
+
+    filters = {k: v for k, v in (("agent", args.agent), ("apiKey", args.api_key),
+                                  ("network", args.network)) if v}
+    if args.category != "all":
+        filters["category"] = args.category
+    task_search = load_task_search()
+    try:
+        result = task_search.find(rows, index, args.task, filters)
+    except (ValueError, KeyError) as exc:
+        raise DataError("Unable to validate the task search index") from exc
+
+    hits = result["hits"]
+    require(isinstance(hits, list) and result["decision"] in
+            ("match", "clarify", "no_match", "insufficient", "conflict", "historical"))
+    items = []
+    seen = set()
+    for hit in hits:
+        sid = hit["id"]
+        require(sid in by_id and sid not in seen, "Invalid task match identifier")
+        seen.add(sid)
+        match = {k: hit[k] for k in ("field", "reason", "reasonZh", "limit", "limitZh")}
+        if "task" in hit:
+            match["task"] = hit["task"]
+        items.append(dict(by_id[sid], match=match))
+    return {"decision": result["decision"], "message": result["message"],
+            "messageZh": result["messageZh"], "tracked": len(items),
+            "sort": args.sort, "category": args.category, "items": items[:args.limit],
+            "status": "ok" if items else "no_matches"}
+
+
 def history(args):
     """Compare published endpoints separately from the available observation span."""
     path = HISTORY + args.history + ".json"
@@ -339,7 +442,10 @@ def lookup(args):
         if args.guides:
             return index
         guide, notes, guide_path = task_guide(args, index)
-    path = RANKING if args.repos else SKILLS
+    if args.task is not None:
+        path = SEARCH
+    else:
+        path = RANKING if args.repos else SKILLS
     data = read_json(path, args.fixture)
     if not args.repos:
         check_version(data)
@@ -369,7 +475,9 @@ def lookup(args):
         rows = [dict(by_id[sid], **note) for sid, note in notes.items()]
         sources.extend([GUIDES, guide_path])
         output["guide"] = guide
-    if args.compare:
+    if args.task is not None:
+        output.update(task_results(args, data, rows, by_id))
+    elif args.compare:
         parts = (part.strip().lower() for group in args.compare for part in group.split(","))
         ids = list(dict.fromkeys(part for part in parts if part))
         require(1 <= len(ids) <= 20, "Compare 1 to 20 IDs")
@@ -438,6 +546,7 @@ def lookup(args):
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("query", nargs="*", help="Task keywords, matched together")
+    parser.add_argument("--task", metavar="TEXT", help="Match a task locally using the search snapshot")
     parser.add_argument("--repos", action="store_true", help="Search the broader repository ranking")
     guides = parser.add_mutually_exclusive_group()
     guides.add_argument("--guides", action="store_true", help="List available task guides")
@@ -460,6 +569,14 @@ def parse(argv):
     parser.add_argument("--points", action="store_true", help="Include actual history snapshots")
     parser.add_argument("--fixture", type=Path, help="Read a local JSON snapshot or site directory")
     args = parser.parse_args(argv)
+    if args.task is not None:
+        if not args.task.strip():
+            parser.error("--task requires a nonempty description")
+        if args.agent is not None and (not args.agent.strip() or args.agent == "all"):
+            parser.error("--agent requires an exact name")
+        if (args.query or args.repos or args.guides or args.guide is not None or args.compare
+                or args.history is not None or args.sort or args.growth):
+            parser.error("Use --task separately from keywords, other modes and explicit sorting")
     if args.guide is not None or args.guides:
         if args.fixture is not None and not args.fixture.is_dir():
             parser.error("Guide fixtures require a site directory")
