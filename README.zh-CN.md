@@ -37,6 +37,8 @@ npx skills add Peisong-Zheng/skillrank-skill --skill skillrank --agent claude-co
 
 在克隆的仓库根目录运行 `python -I -B skills/skillrank/scripts/advise.py --task "界面评审" --lang zh`。客户端读取公开快照，在本地匹配任务并给出适用条件、依据和限制。可加 `--agent codex` 或 `--compare ux-designer better-interface`。离线用法见 [CLI 与只读 MCP 说明](docs/cli.md#conditional-advice)。
 
+推荐与对比结果中可能附有 [基准测试证据](docs/cli.md#benchmark-evidence)。CLI 和两个只读 MCP 工具仅在源码版本一致且任务属于已核对范围时展示 `benchmark.result`。分数只适用于所列测试，不参与推荐排序。`measured: false` 表示推荐依据仍是文档。历史版本、未验证版本和范围外任务不显示分数。旧快照不含此字段时，原有功能照常可用。
+
 ## 可以接着问
 
 - 帮我找适合 Codex 的论文写作技能，筛出明确不需要 API 密钥且可离线使用的选项。

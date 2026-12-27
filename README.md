@@ -28,6 +28,8 @@ Choose the project scope if prompted. Start a new session in that project. In Co
 
 From a clone of this repository, run `python -I -B skills/skillrank/scripts/advise.py --task "UX review"`. The advisor checks the published snapshots and explains the conditions, sources and limits for each suggestion. Your task stays local. For offline use, see the [CLI and read-only MCP guide](docs/cli.md#conditional-advice).
 
+The advisor and both MCP tools can show [benchmark evidence](docs/cli.md#benchmark-evidence) beside a recommendation or comparison. Scores apply only to the cited revision and reviewed task scope. They never change the order of suggestions.
+
 ## What a useful answer looks like
 
 For this dashboard, start with **[interface-design](https://getskillrank.com/skill/interface-design/?utm_source=github&utm_medium=referral&utm_campaign=skillrank_skill&utm_content=example)**. It covers admin panels and interactive controls, and its entry lists Codex. The snapshot leaves API key and network requirements unknown. Check the [pinned SKILL.md](https://github.com/Dammyjay93/interface-design/blob/2f9be3206855bcb2d1d0af262c8bae25cba6658d/.claude/skills/interface-design/SKILL.md) and [compatibility evidence](https://github.com/Dammyjay93/interface-design/blob/2f9be3206855bcb2d1d0af262c8bae25cba6658d/README.md) before adopting it.

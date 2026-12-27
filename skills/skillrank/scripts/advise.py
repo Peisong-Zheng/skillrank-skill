@@ -84,10 +84,23 @@ class Answer:
                 "conditions": [{"topic": n["topic"], **self.note(n)} for n in meta["conditions"]],
                 "agentEvidence": fields(meta["agentEvidence"], "scope", "sources")}
 
-    def option(self, opt):
+    def benchmark(self, sid, task=None):
+        """Attach evidence after selection. Never transfer a score to another fit."""
+        record = self.data.get("benchmarks", {}).get(sid)
+        if not record:
+            return {}
+        info = fields(record, "version", "status", "match", "source", "url")
+        info.update(self.local(record, *(k for k in ("scope", "reason", "outside") if k in record)))
+        if task is not None:
+            info["taskMatched"] = task in record["tasks"]
+            if info["taskMatched"] and "result" in record:
+                info["result"] = record["result"]
+        return {"benchmark": info}
+
+    def option(self, opt, task):
         c = opt["choice"]
         return {**self.proof(c["id"]), **self.local(c, "when", "use"), "sourceUrl": c["sourceUrl"],
-                "basis": "specific" if opt["specific"] else "editorial"}
+                "basis": "specific" if opt["specific"] else "editorial", **self.benchmark(c["id"], task)}
 
     def relation(self, edge):
         out = {**fields(edge, "kind", "task", "nextTask", "from", "to", "fromSource", "toSource"),
@@ -117,9 +130,9 @@ class Answer:
             out["dataUrl"] = info["dataUrl"]
         if step["options"]:
             first, *others = step["options"]
-            out["first"] = self.option(first)
+            out["first"] = self.option(first, step["task"])
             for opt in others:
-                item = self.option(opt)
+                item = self.option(opt, step["task"])
                 edge = next((e for e in self.data["relations"]
                              if e["task"] == step["task"] and e["kind"] == "alternative"
                              and e["from"] == out["first"]["id"] and e["to"] == item["id"]), None)
@@ -164,7 +177,7 @@ class Answer:
                 continue
             selected.add(sid)
             fits = [dict(task=tid, sourceUrl=c["sourceUrl"], **self.local(c, "when", "use"),
-                         **self.local(task, "check"))
+                         **self.local(task, "check"), **self.benchmark(sid, tid))
                     for tid, task in self.data["tasks"].items() if not tasks or tid in valid_tasks
                     for c in task["choices"] if c["id"] == sid]
             license_id = row.get("license")
@@ -234,6 +247,7 @@ def run(*, query=None, ids=None, filters=None, lang="en", fixture=None):
                 out["steps"].append(answer.step(step, link, i + 1 < trace["total"]))
             if status in ("lookup", "historical"):
                 out["matches"] = [{"id": hit["id"], **answer.local(hit, "reason", "limit"),
+                                   **answer.benchmark(hit["id"]),
                                    "dataUrl": f"https://{search.HOST}/api/v1/skills/{hit['id']}.json"}
                                   for hit in result["hits"][:3]]
     if ids:

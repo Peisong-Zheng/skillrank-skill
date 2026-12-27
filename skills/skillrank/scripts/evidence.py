@@ -127,6 +127,65 @@ def _choice(row, choice):
     return True
 
 
+def _benchmark_result(result):
+    """Validate the published 3.1 paired means and their independently rounded difference."""
+    if (not isinstance(result, dict) or result.get("model") != "DeepSeek Flash"
+            or type(result.get("assignments")) is not int or result["assignments"] != 4
+            or type(result.get("rounds")) is not int or result["rounds"] != 3
+            or not all(type(result.get(k)) is bool for k in ("sensitive", "reviewerSensitive"))):
+        return None
+    for key in ("control", "skill", "delta"):
+        value = result.get(key)
+        low = -100 if key == "delta" else 0
+        if not (type(value) in (int, float) and low <= value <= 100 and round(value, 2) == value):
+            return None
+    control, skill, delta = (round(result[k] * 100) for k in ("control", "skill", "delta"))
+    if abs(skill - control - delta) > 1:
+        return None
+    return {key: result[key] for key in ("control", "skill", "delta", "assignments", "rounds",
+                                         "model", "sensitive", "reviewerSensitive")}
+
+
+def _benchmark(search, row, record, active):
+    """Optional evidence must refer to this file and already reviewed task choices."""
+    if not isinstance(record, dict) or record.get("version") != "3.1":
+        return None
+    sid = row["id"]
+    status, match, tasks = (record.get(k) for k in ("status", "match", "tasks"))
+    anchor = "core" if status == "scored" else "na"
+    if (status not in ("scored", "Conditional", "NA", "pending")
+            or match not in ("current", "historical", "unverified")
+            or record.get("url") != f"https://{search.HOST}/benchmarks/#{anchor}-{sid}"
+            or not _text(record.get("source"))
+            or not _strings(tasks) or len(set(tasks)) != len(tasks)
+            or any((tid, sid) not in active for tid in tasks)
+            or (tasks and match != "current")):
+        return None
+    base = f"https://github.com/{row['repo']}/blob/"
+    pin = re.fullmatch(re.escape(base) + r"([0-9a-f]{40})/" + re.escape(row["path"])
+                       + r"#L[1-9][0-9]{0,7}", record["source"])
+    if (not pin or (match == "current" and pin[1] != row["commit"])
+            or (match == "historical" and pin[1] == row["commit"])):
+        return None
+    out = {k: record[k] for k in ("version", "status", "match", "source", "url", "tasks")}
+    for key in ("scope", "reason", "outside"):
+        if key != "scope" and key not in record and key + "Zh" not in record:
+            continue
+        if not _bilingual(record, key) or (key == "reason" and status == "scored"):
+            return None
+        for field in (key, key + "Zh"):
+            if len(record[field]) > 512:
+                return None
+            out[field] = record[field]
+    if "result" in record:
+        if status != "scored" or match != "current":
+            return None
+        out["result"] = _benchmark_result(record["result"])
+        if not out["result"]:
+            return None
+    return out
+
+
 def _relations(edges, active):
     """Keep supplied directions only, anchored to these exact task choices."""
     seen = set()
@@ -239,4 +298,10 @@ def load(search, fixture):
     index["blocked"] = sorted(blocked)
     data["skills"] = {sid: pins[sid] for _, sid in active}
     data["relations"] = list(_relations(data["relations"], active))
+    records = data.pop("benchmarks", None)
+    if isinstance(records, dict):
+        data["benchmarks"] = {
+            sid: checked for sid in data["skills"]
+            if (checked := _benchmark(search, rows[sid], records.get(sid), active))
+        }
     return feed, data

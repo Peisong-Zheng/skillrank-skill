@@ -40,6 +40,19 @@ The advisor reads `/api/v1/search.json` and `/api/v1/decisions.json`. With no fi
 - `lookup`, `historical`, `no_match`, `clarify`, `conflict` and `insufficient` do not establish a choice. `unmapped` and `unchecked` distinguish unrecognized steps from the remainder after early termination. Do not fill gaps or infer the reverse of a directed edge. A stale or changed source is withheld. Incompatible snapshots stop the operation with exit code 2. Dates refer to the snapshot, not live upstream state.
 - Keep using `search.py` for catalog, guide, ranking and history queries. These modes do not require the new decision file. For a small manual lookup start at [the agent guide](https://getskillrank.com/api/v1/agent.json) and follow the task index to one task detail.
 
+### Benchmark evidence
+
+The advisor and both read-only MCP tools can include an optional `benchmark` on `first`, each `alternatives` or `other` entry, and each `comparison.items[].fits[]` entry. A skill lookup can include the scope and links in `matches[]`. For manual review, open the skill's `dataUrl` and look for its top-level `benchmark` field. The advisor makes no extra requests.
+
+Try comparing two skills on a single task with a local snapshot.
+
+```sh
+python -I -B skills/skillrank/scripts/advise.py --task "Check sample size and uncertainty in an experiment" --compare ab-test-analysis ab-test-analyzer --fixture SITE
+python -I -B skills/skillrank/scripts/advise.py --task "检查实验样本量与不确定性" --compare ab-test-analysis ab-test-analyzer --lang zh --fixture SITE
+```
+
+Read `scope`, any `outside` or `reason`, the pinned `source` and the benchmark `url`. A `result` requires `status=scored`, `match=current` and `taskMatched=true`. The 3.1 means cover four assignments with three paired rounds each on DeepSeek Flash. `delta` is the mean score with the skill minus the control mean, in points. Report `sensitive` and `reviewerSensitive` alongside it. These results describe the published test cases. The recommendation remains editorial (`measured: false`), and scores never affect its order. Older snapshots and invalid optional records leave the original answer intact.
+
 ### Local read-only MCP
 
 Save the [search snapshot](https://getskillrank.com/api/v1/search.json) and [decision snapshot](https://getskillrank.com/api/v1/decisions.json) under `SITE/api/v1/` with their original names. Refresh both files together. Test the directory with `python -I -B skills/skillrank/scripts/advise.py --task "UX review" --fixture SITE` before connecting your host.
